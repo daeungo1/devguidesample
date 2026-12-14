@@ -16,6 +16,8 @@ official_sources:
     url: https://learn.microsoft.com/azure/foundry/openai/concepts/model-router
   - title: Call model router with Responses, Chat Completions, or Messages
     url: https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-apis
+  - title: Monitor model router in Microsoft Foundry
+    url: https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/monitor-model-router
   - title: Quotas and limits for model router
     url: https://learn.microsoft.com/azure/foundry/openai/concepts/model-router-quotas
   - title: Use model router with AI Gateway
@@ -30,11 +32,13 @@ official_sources:
 
 Microsoft Foundry model router를 쓰면 앱에 개별 모델 이름을 선택하는 로직을 넣지
 않아도 됩니다. 앱은 라우터 이름으로 요청하고, 라우터는 요청에 맞는 모델을 고르며,
-응답에는 실제로 처리한 모델이 표시됩니다.
+응답에는 실제로 처리한 모델이 표시됩니다. 예를 들어 고객지원 앱은 티켓 ID를
+추출하는 요청과 여러 조건을 계산하는 요청을 같은 라우터에 보낼 수 있습니다.
+라우터는 **어느 모델을 호출할지** 정하며, 답이 업무상 맞는지까지 판정하지는 않습니다.
 
 1. 앱이 Responses API에 `model: "auto"` 또는 라우터 배포 이름을 보냅니다.
-2. 라우터가 요청을 처리할 수 있는 후보를 골라 순위를 매기고 사용할 용량을 찾습니다.
-3. 앱이 응답의 `model`에서 실제로 호출된 모델을 확인합니다.
+2. 라우터가 리전·설정·요청 기능에 맞는 후보를 남기고, 라우팅 모드에 따라 모델 순위를 매깁니다.
+3. 선택된 모델을 실행할 용량을 찾고, 응답의 `model`에 실제로 답한 모델을 표시합니다.
 
 [![Model router의 요청 처리: 적격 모델을 찾고 Balanced·Quality·Cost 기준으로 순위를 매긴 뒤, 선택한 모델의 PTU·종량제·라우터 관리 용량을 순서대로 확인](images/model-router-request-flow.png)](images/model-router-request-flow.png)
 
@@ -60,14 +64,19 @@ Microsoft Foundry model router를 쓰면 앱에 개별 모델 이름을 선택�
 [가용 모델 확인](routing-evaluation/index.md#availability)에는 공식 풀·카탈로그·실호출의
 차이를 정리했습니다.
 
+특정 요청에 **어떤 모델이 답했는지**는 응답의 `model`이나 그 값을 남긴 앱 로그에서
+확인합니다. 배포의 **전체 모델 분포**는 Foundry의 **Monitor → Requests by model**에서
+확인합니다. [요청별 로그와 대시보드](routing-architecture/index.md#observability)에
+각 화면과 필요한 필드를 정리했습니다.
+
 ## 읽기 순서: 모델 선택 원리·실측 결과·재현 절차 { #reading-order }
 
-| 순서 | 문서 | 확인할 내용 |
-|---|---|---|
-| 1 | 서비스 개요 | 앱이 호출한 이름과 실제 응답 모델의 차이, 호출 방식 선택 |
-| 2 | [자동 선택 원리와 제어 범위](routing-architecture/index.md#model-selection) | 후보 집합, 모드, API 기능과 실행 용량의 역할 |
-| 3 | [자동 선택 반복 검증](routing-evaluation/index.md) | 기본 호출과 세 모드의 실제 선택 모델, 60건의 정답 검사와 후보 가용성을 확인한 리서치 |
-| 4 | [Responses API 실습](responses-smoke-test/index.md) | Entra ID로 배포 없는 `auto`와 배포형을 비교하는 15분 내외의 유료 실습 |
+| 필요한 것 | 시작 지점 |
+|---|---|
+| 첫 호출과 선택 모델 확인 | [Responses API 실습](responses-smoke-test/index.md). Foundry를 준비한 뒤 `auto`와 배포형을 비교하는 15분 내외의 유료 실습입니다. |
+| 모델이 달라지는 이유 확인 | [자동 선택 원리와 제어 범위](routing-architecture/index.md#model-selection). 후보 집합, 순위, 실행 용량을 분리해 설명합니다. |
+| 요청 로그·집계 대시보드 설정 | [요청별 로그와 대시보드](routing-architecture/index.md#observability). 개별 응답 모델과 기간별 모델 분포를 확인합니다. |
+| 운영 전 성능과 품질 판단 | [자동 선택 반복 검증](routing-evaluation/index.md)과 [도입 체크리스트](routing-evaluation/index.md#adoption). 실측의 한계를 이해하고 단일 모델 기준선과 비교합니다. |
 
 ## 호출 방식 선택: Auto와 배포형 라우터 { #entry-points }
 
@@ -87,6 +96,12 @@ Foundry에 보낼 **호출 대상**입니다. 배포형 자동 선택을 사용�
 |---|---|---|
 | 배포 없이 라우팅 응답 확인 | Foundry `auto` | Public Preview, Global Standard, 구독의 미할당 쿼터에 따른 요청 한도 |
 | 전용 요청 한도와 라우터별 후보·정책 | model router 배포 이름 | 배포 쿼터, 허용 모델 집합, 처리 위치에 맞는 배포 유형 |
+| 항상 같은 추론 모델 사용 | 해당 모델의 직접 배포 이름 | 모델을 바꾸면 응답 계약이 깨지는 요청에 적합. 자동 모델 선택은 하지 않습니다. |
+
+처음에는 정책이 허용하는 실험 환경에서 `auto`로 호출과 응답을 확인합니다. 프리뷰를
+사용할 수 없거나 모델 집합·할당량을 제어해야 한다면 `auto`를 건너뛰고 배포형으로
+시작합니다. 기존 앱을 옮길 때는 현재 모델을 비교 기준으로 유지하고, 라우터로 바꾼 뒤에도
+기존 응답 계약과 업무 정답 기준을 통과하는지 확인합니다.
 
 Claude를 배포할 수 없는 구독이라면 Messages API를 적용 범위에서 빼고, 허용 모델로
 Responses 또는 Chat Completions를 평가합니다. 이번 실습에서도 두 API는 Claude 없이
@@ -106,8 +121,13 @@ Responses 또는 Chat Completions를 평가합니다. 이번 실습에서도 두
 | 전환 판단 기준 | 확인 방법 |
 |---|---|
 | 요청 유형별 품질 | 같은 프롬프트·출력 제한·평가 기준으로 비교하고 중요한 유형에 따로 통과 기준을 둡니다. |
-| 지연·비용 | 응답에 기록된 모델 분포와 P50/P95, 추정 비용을 같이 봅니다. 두 프롬프트로 측정한 실습 수치를 비용 절감 근거로 쓰지 않습니다. |
+| 지연·비용 | 응답에 기록된 모델 분포와 P50/P95, 추정 비용을 같이 봅니다. 소수 프롬프트를 반복한 결과를 비용 절감 근거로 쓰지 않습니다. |
 | 정책·데이터 처리 범위 | 승인된 모델과 구독에서 쓸 수 있는 리전·배포 유형의 교집합을 확인합니다. 특정 업무가 항상 같은 모델을 요구하면 그 업무는 직접 배포를 유지하는 방법도 비교합니다. |
+
+**권장 전환 순서**는 기준선 비교 → 제한된 트래픽 → 범위 확대입니다. 모델 분포가
+바뀌었다는 사실만으로 롤백하지는 않습니다. 그 변화와 함께 품질·출력 계약·지연 기준이
+깨졌는지 확인하고, 위반 시 기존 모델 경로로 되돌릴 조건을 전환 전에 합의합니다.
+[도입 체크리스트](routing-evaluation/index.md#adoption)에 지표별 판정 방법을 정리했습니다.
 
 ## 적용 범위: 미리 보기 기능과 실측 경계 { #constraints }
 
