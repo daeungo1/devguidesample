@@ -1,6 +1,6 @@
 ---
-title: "Model router 라우팅 구조: 후보·용량·AI Gateway alias"
-description: Foundry model router의 후보 모델과 라우팅 모드, 동일 모델의 용량 전환, API 제약과 AI Gateway의 백엔드 선택 순서를 설명합니다.
+title: "Model router 자동 선택: 후보 모델·라우팅 모드·용량"
+description: 별도 라우팅 로직을 개발하지 않고 Foundry model router를 쓰기 위한 후보 모델 범위, 모드, API 제약과 운영 기준을 설명합니다.
 document_type: guide
 services: [microsoft-foundry]
 technologies: [rest-api]
@@ -19,6 +19,8 @@ official_sources:
     url: https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-apis
   - title: Deploy and configure model router
     url: https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-configure
+  - title: Control model router routing per request (preview)
+    url: https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-routing-controls
   - title: Supported models, regions, and versions for model router
     url: https://learn.microsoft.com/azure/foundry/openai/concepts/model-router-models
   - title: Quotas and limits for model router
@@ -29,7 +31,7 @@ official_sources:
     url: https://learn.microsoft.com/azure/foundry/foundry-models/whats-new-model-router
 ---
 
-# Model router 라우팅 구조: 후보·용량·AI Gateway alias
+# Model router 자동 선택: 후보 모델·라우팅 모드·용량
 
 [Model router 개요](../index.md)의 실측에서 같은 호출 이름으로 서로 다른 모델이
 응답했습니다. 운영 구성을 설계할 때는 **어떤 모델이 후보인지**, **선택된 모델을
@@ -40,6 +42,11 @@ official_sources:
 라우터는 사용 가능한 후보를 좁힌 뒤 순위를 매깁니다. 모드가 Quality여도 모델 풀이나
 허용 목록 밖의 모델, 해당 리전에서 사용할 수 없는 모델, 요청의 필수 기능을 처리할
 수 없는 모델까지 후보가 되는 것은 아닙니다.
+
+이 구성을 쓰면 앱에 프롬프트 분류기나 `if`/`else` 모델 매핑을 넣지 않아도 됩니다.
+정책은 리소스나 배포에 설정하고 앱은 동일한 `model` 이름으로 요청합니다. 애플리케이션에는
+기존 API 호출, 응답 형식 검사, 실제 선택 모델 기록을 남깁니다. 라우터가 고른 모델이
+업무에서 맞는 답을 냈는지는 라우팅 성공과 별도로 검증해야 합니다.
 
 | 제어 지점 | 후보에 미치는 영향 |
 |---|---|
@@ -55,9 +62,17 @@ official_sources:
 
 전체 모델 풀은 같은 라우터 버전 안에서도 바뀝니다. 허용 모델을 명시한 배포에서는 새
 모델이 자동 추가되지 않으므로 지원 종료 모델을 [지원 목록](https://learn.microsoft.com/azure/foundry/openai/concepts/model-router-models#supported-models)과
-대조합니다. 모델 카탈로그에 있다는 사실과 구독에서 그 모델을 개별 배포할 수 있다는
-사실은 다릅니다. [실습](../responses-smoke-test/index.md#observations)은 라우터 응답과
-카탈로그를 확인했으며 개별 모델 배포는 하지 않았습니다.
+대조합니다. [모델 가용성 표](../routing-evaluation/index.md#availability)는 공식 모델 풀,
+실습 리소스의 카탈로그와 실제 호출에서 확인한 모델을 구분합니다.
+
+### 모델 후보의 통제 수준 { #candidate-controls }
+
+| 요구 사항 | 적용할 선택 기준 |
+|---|---|
+| 새 모델 도입을 자동으로 반영 | 전체 모델 풀을 사용하되 모델 추가·제거가 확인되면 대표 요청으로 회귀를 확인합니다. |
+| 구독 정책으로 모델 사용 범위를 제한 | 배포형 라우터의 모델 집합을 승인 범위로 제한합니다. `auto`라면 관리자가 리소스의 기본 모델 집합을 제어합니다. |
+| 같은 앱의 일부 요청만 다른 모드나 후보로 실행 | `routing_config.mode` 또는 `routing_config.models` (Public Preview)를 사용합니다. 이 설정은 배포나 리소스가 허용한 범위를 넓히지 못합니다. |
+| 규정·출력 계약 때문에 항상 동일 모델 사용 | 해당 요청 유형에는 직접 배포를 유지하는 방법을 비교합니다. 두 모델이 모두 허용된다는 사실만으로 출력과 성능의 동등성이 보장되지는 않습니다. |
 
 ## API 형식과 파라미터 호환성 { #api-contract }
 
@@ -95,7 +110,7 @@ Tier 1에서 미할당분이 1,000단위일 때의 10,000 TPM·10 RPM은 고정 
 `auto`는 Global Standard로만 데이터를 처리합니다. 처리 위치를 데이터 존으로 제한해야
 한다면 배포형의 Data Zone Standard와 해당 리전의 지원 여부를 확인합니다.
 
-## AI Gateway alias와 백엔드 정책 { #gateway }
+## 참고: AI Gateway alias와 백엔드 정책 { #gateway }
 
 AI Gateway의 자동 모델 선택(Public Preview)에서는 라우터가 **alias에 등록된
 모델의 순위**를 계산하고, gateway가 **정책과 우선순위·가중치**를 적용해 실제
@@ -106,24 +121,12 @@ AI Gateway의 자동 모델 선택(Public Preview)에서는 라우터가 **alias
 
 *출처: Microsoft Learn, [Use model router with AI Gateway](https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-ai-gateway).*
 
-| 설정 | 적용 방식 |
-|---|---|
-| `autoModelSelection.objective` | `Balanced`, `Quality`, `Cost` 중 모델 순위 기준을 지정합니다. |
-| Model first | 모든 그룹에서 최적 후보 모델을 고른 뒤 그 모델이 있는 그룹 중 우선순위가 가장 높은 곳을 사용합니다. |
-| Priorities first | 가장 높은 우선순위 그룹 안에서만 모델을 고릅니다. |
-| Priority / Weight | Priority는 0–100이며 낮은 값이 우선합니다. Weight는 1–100이며 같은 모델·우선순위의 백엔드 사이에서 요청을 나눕니다. |
-
-예를 들어 우선순위 0에 모델 A, 우선순위 1에 모델 B가 있고 현재 프롬프트에 B가 더
-적합하다면, Model first는 B를 선택하고 Priorities first는 A를 선택합니다. 가중치는
-A와 B의 모델 순위를 뒤집는 값이 아니라, 모델과 우선순위가 같은 백엔드가 여러 개일 때
-트래픽을 나누는 값입니다.
-
-alias는 모든 백엔드가 공통으로 지원하는 API 형식만 제공합니다. Claude와 OpenAI 모델은
-한 alias에 섞을 수 없고, 백엔드가 지원하지 않는 파라미터는 변환 없이 오류를 반환합니다.
-Responses에서 `previous_response_id`로 이어지는 요청은 순위를 다시 매기지 않고 이전
-백엔드로 갑니다. 프리뷰 동안 자동 모델 선택에 라우팅 요금은 없지만 gateway와
-백엔드 사용 요금은 별도입니다. 이 절은 공식 문서 기준이며 실습에서는 gateway를 만들지
-않았습니다.
+Gateway의 **Model first**는 후보 모델을 고른 뒤 우선순위를 적용하고,
+**Priorities first**는 가장 높은 우선순위 그룹 안에서 모델을 고릅니다. alias에서는
+백엔드들이 공통으로 지원하는 API만 사용할 수 있습니다.
+`previous_response_id`로 이어지는 Responses 요청처럼 Foundry 직접 호출과 동작이 다른
+경로는 [AI Gateway 제약](https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-ai-gateway#limitations)을
+확인합니다. 이번 실습은 Foundry에 직접 호출했으며 gateway를 배포하지 않았습니다.
 
 ## 공식 참고 자료
 

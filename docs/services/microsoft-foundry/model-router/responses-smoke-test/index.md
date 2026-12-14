@@ -5,7 +5,7 @@ document_type: lab
 services: [microsoft-foundry]
 technologies: [azure-cli, powershell, rest-api]
 tags: [deploy, evaluate]
-topic_order: 2
+topic_order: 3
 status: verified
 verification_status: verified
 sources_checked_at: 2026-12-14
@@ -34,6 +34,8 @@ official_sources:
 비교합니다. Claude를 배포하지 않으며, Messages API는 재현 절차에 포함하지 않습니다.
 후보·용량을 고르는 규칙은 [라우팅 구조와 제어 범위](../routing-architecture/index.md)에
 있습니다.
+[자동 선택 반복 검증](../routing-evaluation/index.md)에는 입력을 다섯 유형으로 늘려
+기본 호출과 모드를 비교한 결과를 별도로 정리했습니다.
 
 ## 실습 아키텍처: Entra ID·Foundry 리소스·Responses API { #architecture }
 
@@ -62,7 +64,7 @@ PTU, 개별 Claude 또는 OpenAI 모델 배포, AI Gateway는 이 실습 구성�
   (10,000 TPM·10 RPM)가 필요합니다. 짧은 합성 프롬프트만 보내고 각 응답의
   출력은 512토큰으로 제한합니다. 호출에는 라우팅과 모델 사용 요금이 발생합니다.
 
-## 배포 전 Auto 호출
+## 배포 전 Auto 호출 { #auto-call }
 
 같은 PowerShell 세션에서 `$group`과 `$account`를 실습용 값으로 바꿉니다.
 계정 이름으로 리소스 URL을 구성하고, Entra 토큰은 메모리에만 보관합니다.
