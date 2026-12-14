@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" role="img" aria-labelledby="title description">
+  <title id="title">Foundry model router Responses API 실습 흐름</title>
+  <desc id="description">PowerShell에서 Microsoft Entra ID로 인증하고, 같은 프롬프트로 같은 Foundry 리소스의 Responses API를 호출한다. 첫 번째 단계는 배포 없이 auto를, 두 번째 단계는 Global Standard model-router 배포를 사용한다. HTTP 상태, 실제 모델과 한도 헤더를 확인한다.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 8 4 0 8z" fill="#6044a5"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; fill: #202338; }
+      .title { font-size: 24px; font-weight: 700; }
+      .heading { font-size: 18px; font-weight: 700; }
+      .label { font-size: 15px; fill: #44495f; }
+      .code { font-family: Consolas, monospace; font-size: 16px; }
+      .flow { fill: none; stroke: #6044a5; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="918" height="418" rx="20" fill="#f7f7fc" stroke="#d7d4e5"/>
+  <text x="32" y="42" class="title">Responses API 실습: 같은 리소스, 두 호출 경로</text>
+
+  <rect x="32" y="78" width="210" height="238" rx="14" fill="#eaf2ff" stroke="#a7bee3"/>
+  <text x="52" y="114" class="heading">PowerShell 실습</text>
+  <text x="52" y="150" class="label">Microsoft Entra ID 토큰</text>
+  <text x="52" y="180" class="label">HTTP 404 설명</text>
+  <text x="52" y="205" class="label">캐시 평균 지연 계산</text>
+  <text x="52" y="270" class="label">두 단계의 입력은 동일</text>
+
+  <rect x="280" y="78" width="360" height="238" rx="14" fill="#f0ebfb" stroke="#bfa9df"/>
+  <text x="300" y="110" class="heading">동일한 Foundry 리소스 엔드포인트</text>
+  <text x="300" y="137" class="code">POST /openai/v1/responses</text>
+  <rect x="300" y="157" width="320" height="58" rx="9" fill="#fff" stroke="#bfa9df"/>
+  <text x="316" y="181" class="heading">1. Auto</text>
+  <text x="316" y="202" class="label">배포 0개, 요청 model = auto</text>
+  <rect x="300" y="231" width="320" height="66" rx="9" fill="#fff" stroke="#bfa9df"/>
+  <text x="316" y="257" class="heading">2. Global Standard</text>
+  <text x="316" y="281" class="label">라우터 배포 후 요청 model = model-router</text>
+
+  <rect x="678" y="78" width="210" height="238" rx="14" fill="#e5f4ed" stroke="#a6cbbb"/>
+  <text x="698" y="114" class="heading">응답 확인</text>
+  <text x="698" y="150" class="code">200 / completed</text>
+  <text x="698" y="180" class="label">실제 모델과 응답 텍스트</text>
+  <text x="698" y="205" class="label">한도 헤더: TPM / RPM</text>
+  <text x="698" y="270" class="label">같은 기준으로 판정</text>
+
+  <path d="M247 198h26" class="flow"/>
+  <path d="M645 198h26" class="flow"/>
+  <rect x="32" y="342" width="856" height="45" rx="10" fill="#fff" stroke="#d7d4e5"/>
+  <text x="52" y="370" class="label">실습 제외: 개별 추론 모델 배포, PTU, AI Gateway. 응답 모델이 같아야 한다는 조건은 없음.</text>
+</svg>
